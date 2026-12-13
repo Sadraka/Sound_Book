@@ -1,0 +1,8 @@
+{
+  "name": "Remix قانون مدنی صوتی | کتاب‌خوان همگام کلمه‌به‌کلمه",
+  "description": "کتاب‌خوان صوتی تعاملی قانون مدنی ایران (مواد ۱ تا ۴۰) با همگام‌سازی دقیق کلمه‌به‌کلمه، جستجو و طراحی بهینه برای موبایل.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

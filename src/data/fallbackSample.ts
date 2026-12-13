@@ -8,7 +8,7 @@ export const FALLBACK_ALIGNMENT: AlignmentData = {
   title: 'قانون مدنی ایران',
   subtitle: 'مواد ۱ تا ۳ — نمونه داخلی همگام‌سازی کلمه‌به‌کلمه',
   narrator: 'نسخه نمونه',
-  audioUrl: '/audio.mp3',
+  audioUrl: 'audio.mp3',
   duration: 42,
   sections: [
     {

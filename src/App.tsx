@@ -165,9 +165,26 @@ function inferAlignmentDuration(data: AlignmentData): number {
   return 0;
 }
 
+function resolvePublicAssetUrl(path: string): string {
+  if (
+    !path ||
+    path.startsWith('http://') ||
+    path.startsWith('https://') ||
+    path.startsWith('blob:') ||
+    path.startsWith('data:')
+  ) {
+    return path;
+  }
+  const cleanPath = path.replace(/^\/+/, '');
+  const base = import.meta.env.BASE_URL || './';
+  return `${base.endsWith('/') ? base : `${base}/`}${cleanPath}`;
+}
+
 export default function App() {
   const [alignment, setAlignment] = useState<AlignmentData | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string>('/audio.mp3');
+  const [audioUrl, setAudioUrl] = useState<string>(() =>
+    resolvePublicAssetUrl('audio.mp3')
+  );
   const [isUsingFallback, setIsUsingFallback] = useState(false);
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [customSourceLabel, setCustomSourceLabel] = useState<string | null>(null);
@@ -288,18 +305,20 @@ export default function App() {
     }
   }, [bookmarks]);
 
-  // Load /alignment.json on startup with graceful fallback
+  // Load alignment.json on startup with graceful fallback
   const loadDefaultAlignment = useCallback(async () => {
     setIsLoadingData(true);
     try {
-      const res = await fetch('/alignment.json', { cache: 'no-cache' });
+      const res = await fetch(resolvePublicAssetUrl('alignment.json'), {
+        cache: 'no-cache',
+      });
       if (!res.ok) throw new Error('alignment.json not found');
       const json: unknown = await res.json();
       if (!isValidAlignmentData(json)) {
         throw new Error('Invalid alignment.json schema');
       }
       setAlignment(json);
-      setAudioUrl(json.audioUrl || '/audio.mp3');
+      setAudioUrl(resolvePublicAssetUrl(json.audioUrl || 'audio.mp3'));
       const liveAudioDur =
         audioRef.current &&
         Number.isFinite(audioRef.current.duration) &&
@@ -318,7 +337,7 @@ export default function App() {
       setCustomSourceLabel(null);
     } catch {
       setAlignment(FALLBACK_ALIGNMENT);
-      setAudioUrl(FALLBACK_ALIGNMENT.audioUrl);
+      setAudioUrl(resolvePublicAssetUrl(FALLBACK_ALIGNMENT.audioUrl));
       setDuration(FALLBACK_ALIGNMENT.duration || 42);
       durationRef.current = FALLBACK_ALIGNMENT.duration || 42;
       setActiveSectionId(FALLBACK_ALIGNMENT.sections[0].id);

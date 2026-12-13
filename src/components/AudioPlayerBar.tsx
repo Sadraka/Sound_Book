@@ -1,12 +1,5 @@
 import React, { useRef, useState } from 'react';
-import {
-  Loader2,
-  LocateFixed,
-  Pause,
-  Play,
-  RotateCcw,
-  RotateCw,
-} from 'lucide-react';
+import { Loader2, LocateFixed, Pause, Play } from 'lucide-react';
 import {
   formatPersianTime,
   formatPlaybackRate,
@@ -29,6 +22,76 @@ interface AudioPlayerBarProps {
   onCycleRate: () => void;
   onToggleAutoFollow: () => void;
 }
+
+const SkipBack15Icon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 28 28"
+    fill="none"
+    aria-hidden="true"
+    className={className}
+  >
+    <path
+      d="M6.22 10.05A9.5 9.5 0 1 0 14 6"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+    />
+    <path
+      d="M16.2 3.4 13.3 6l2.9 2.6"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <text
+      x="14"
+      y="16.2"
+      textAnchor="middle"
+      dominantBaseline="central"
+      fill="currentColor"
+      fontSize="9"
+      fontWeight="700"
+      style={{ fontFamily: 'inherit' }}
+    >
+      {toPersianDigits(15)}
+    </text>
+  </svg>
+);
+
+const SkipForward15Icon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 28 28"
+    fill="none"
+    aria-hidden="true"
+    className={className}
+  >
+    <path
+      d="M21.78 10.05A9.5 9.5 0 1 1 14 6"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+    />
+    <path
+      d="M11.8 3.4 14.7 6l-2.9 2.6"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <text
+      x="14"
+      y="16.2"
+      textAnchor="middle"
+      dominantBaseline="central"
+      fill="currentColor"
+      fontSize="9"
+      fontWeight="700"
+      style={{ fontFamily: 'inherit' }}
+    >
+      {toPersianDigits(15)}
+    </text>
+  </svg>
+);
 
 export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   isPlaying,
@@ -173,42 +236,41 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
           </span>
         </div>
 
-        {/* Minimal Balanced Transport Controls */}
-        <div className="mt-0.5 flex items-center justify-between pb-1">
-          <button
-            type="button"
-            onClick={onCycleRate}
-            aria-label={`سرعت پخش ${formatPlaybackRate(playbackRate)}`}
-            className="flex h-11 min-w-[44px] items-center justify-center rounded-xl px-2 text-xs font-semibold text-[var(--reader-text-muted)] transition-colors hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)] active:scale-95 persian-nums whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
-          >
-            {formatPlaybackRate(playbackRate)}
-          </button>
+        {/* Minimal Balanced Transport Controls — locked 3-column grid so center never shifts */}
+        <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center pb-1.5">
+          <div className="flex items-center justify-start">
+            <button
+              type="button"
+              onClick={onCycleRate}
+              aria-label={`سرعت پخش ${formatPlaybackRate(playbackRate)}`}
+              className="flex h-11 w-14 items-center justify-center rounded-xl text-xs font-semibold text-[var(--reader-text-muted)] transition-colors hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)] active:scale-95 persian-nums whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
+            >
+              {formatPlaybackRate(playbackRate)}
+            </button>
+          </div>
 
-          <div className="flex items-center gap-2" dir="ltr">
+          <div className="flex items-center gap-3 sm:gap-5" dir="ltr">
             <button
               type="button"
               onClick={() => onSkipBy(-15)}
               aria-label="۱۵ ثانیه به عقب"
-              className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--reader-text)] transition-colors hover:bg-[var(--reader-surface-subtle)] active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--reader-text)] transition-colors hover:bg-[var(--reader-surface-subtle)] active:scale-90 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
             >
-              <RotateCcw className="h-[21px] w-[21px] stroke-[1.8]" />
-              <span className="pointer-events-none absolute mt-0.5 text-[9px] font-bold persian-nums">
-                {toPersianDigits(15)}
-              </span>
+              <SkipBack15Icon className="h-7 w-7" />
             </button>
 
             <button
               type="button"
               onClick={onTogglePlay}
               aria-label={isPlaying ? 'توقف پخش' : 'شروع پخش'}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--reader-accent)] text-white transition-transform hover:brightness-110 active:scale-95 dark:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--reader-accent)]"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--reader-accent)] text-white shadow-sm shadow-black/15 transition-transform hover:brightness-110 active:scale-95 dark:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--reader-accent)]"
             >
               {isBuffering ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : isPlaying ? (
                 <Pause className="h-5 w-5 fill-current" />
               ) : (
-                <Play className="h-5 w-5 fill-current translate-x-[1px]" />
+                <Play className="h-5 w-5 fill-current translate-x-[1.5px]" />
               )}
             </button>
 
@@ -216,33 +278,32 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
               type="button"
               onClick={() => onSkipBy(15)}
               aria-label="۱۵ ثانیه به جلو"
-              className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--reader-text)] transition-colors hover:bg-[var(--reader-surface-subtle)] active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--reader-text)] transition-colors hover:bg-[var(--reader-surface-subtle)] active:scale-90 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
             >
-              <RotateCw className="h-[21px] w-[21px] stroke-[1.8]" />
-              <span className="pointer-events-none absolute mt-0.5 text-[9px] font-bold persian-nums">
-                {toPersianDigits(15)}
-              </span>
+              <SkipForward15Icon className="h-7 w-7" />
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleAutoFollow}
-            aria-pressed={autoFollow}
-            aria-label={
-              autoFollow
-                ? 'غیرفعال کردن پیگیری خودکار متن'
-                : 'فعال کردن پیگیری خودکار متن'
-            }
-            title={autoFollow ? 'پیگیری خودکار فعال' : 'پیگیری خودکار خاموش'}
-            className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)] ${
-              autoFollow
-                ? 'bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]'
-                : 'text-[var(--reader-text-muted)] hover:bg-[var(--reader-surface-subtle)]'
-            }`}
-          >
-            <LocateFixed className="h-[18px] w-[18px]" />
-          </button>
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={onToggleAutoFollow}
+              aria-pressed={autoFollow}
+              aria-label={
+                autoFollow
+                  ? 'غیرفعال کردن پیگیری خودکار متن'
+                  : 'فعال کردن پیگیری خودکار متن'
+              }
+              className={`flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)] ${
+                autoFollow
+                  ? 'bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]'
+                  : 'text-[var(--reader-text-muted)] hover:bg-[var(--reader-surface-subtle)]'
+              }`}
+            >
+              <LocateFixed className="h-4 w-4 shrink-0" />
+              <span>پیگیری</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

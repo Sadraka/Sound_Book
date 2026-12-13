@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ChevronDown,
+  ChevronUp,
   List,
   Search,
   SlidersHorizontal,
@@ -34,9 +36,9 @@ import {
 } from './utils/binarySearch';
 import { buildWordGlossaryMap } from './utils/glossary';
 import { formatPersianTime, toPersianDigits } from './utils/persian';
+import { searchAudiobook, type SearchMatch } from './utils/search';
 
 const STORAGE_PREFS_KEY = 'persian-audiobook-prefs-v1';
-const STORAGE_BOOKMARKS_KEY = 'persian-audiobook-bookmarks-v1';
 const STORAGE_POSITION_KEY = 'persian-audiobook-position-v1';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
@@ -84,20 +86,6 @@ function loadPreferences(): ReaderPreferences {
     };
   } catch {
     return DEFAULT_PREFS;
-  }
-}
-
-function loadBookmarks(): Set<string> {
-  try {
-    const raw = localStorage.getItem(STORAGE_BOOKMARKS_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return new Set(parsed.filter((item) => typeof item === 'string'));
-    }
-    return new Set();
-  } catch {
-    return new Set();
   }
 }
 
@@ -152,13 +140,13 @@ export default function App() {
   const [isLoadingData, setIsLoadingData] = useState(true);
 
   const [prefs, setPrefs] = useState<ReaderPreferences>(loadPreferences);
-  const [bookmarks, setBookmarks] = useState<Set<string>>(loadBookmarks);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [duration, setDuration] = useState<number>(0);
   const [activeSectionId, setActiveSectionId] = useState<string>('article-1');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeSearchMatchIdx, setActiveSearchMatchIdx] = useState(0);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -240,17 +228,6 @@ export default function App() {
     }
   }, [prefs.theme]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_BOOKMARKS_KEY,
-        JSON.stringify(Array.from(bookmarks))
-      );
-    } catch {
-      // ignore
-    }
-  }, [bookmarks]);
-
   // Load alignment.json on startup
   useEffect(() => {
     let cancelled = false;
@@ -330,6 +307,11 @@ export default function App() {
   const wordGlossaryMap = useMemo(
     () => buildWordGlossaryMap(alignment, DEFAULT_LEGAL_GLOSSARY),
     [alignment]
+  );
+
+  const { matches: searchMatches, matchedWordIds } = useMemo(
+    () => searchAudiobook(alignment?.sections ?? [], searchQuery),
+    [alignment, searchQuery]
   );
 
   useEffect(() => {
@@ -708,18 +690,17 @@ export default function App() {
     playFromWordId(targetWordId);
   }, [activeGlossaryPopup, playFromWordId]);
 
-  const handleSelectSearchResult = useCallback(
-    (section: AudiobookSection, matchedWordId: number, query: string) => {
-      setIsSearchOpen(false);
-      setSearchQuery(query);
-      playFromWordId(matchedWordId);
+  const jumpToSearchMatch = useCallback(
+    (match: SearchMatch, matchIndex: number) => {
+      setActiveSearchMatchIdx(matchIndex);
+      playFromWordId(match.wordId);
 
       requestAnimationFrame(() => {
-        const wordEl = wordSpanMapRef.current.get(matchedWordId);
+        const wordEl = wordSpanMapRef.current.get(match.wordId);
         if (wordEl) {
           scrollElementIntoReadingBand(wordEl, true);
         } else {
-          const sectionEl = document.getElementById(section.id);
+          const sectionEl = document.getElementById(match.section.id);
           if (sectionEl) {
             programmaticScrollUntilRef.current = performance.now() + 700;
             sectionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -728,6 +709,26 @@ export default function App() {
       });
     },
     [playFromWordId, scrollElementIntoReadingBand]
+  );
+
+  const handleSelectSearchMatch = useCallback(
+    (match: SearchMatch, matchIndex: number, query: string) => {
+      setIsSearchOpen(false);
+      setSearchQuery(query);
+      jumpToSearchMatch(match, matchIndex);
+    },
+    [jumpToSearchMatch]
+  );
+
+  const handleStepSearchMatch = useCallback(
+    (delta: number) => {
+      if (searchMatches.length === 0) return;
+      const nextIdx =
+        (activeSearchMatchIdx + delta + searchMatches.length) %
+        searchMatches.length;
+      jumpToSearchMatch(searchMatches[nextIdx], nextIdx);
+    },
+    [activeSearchMatchIdx, jumpToSearchMatch, searchMatches]
   );
 
   const handleSelectSection = useCallback(
@@ -785,18 +786,6 @@ export default function App() {
 
   const handleToggleAutoFollow = useCallback(() => {
     setPrefs((prev) => ({ ...prev, autoFollow: !prev.autoFollow }));
-  }, []);
-
-  const handleToggleBookmark = useCallback((sectionId: string) => {
-    setBookmarks((prev) => {
-      const next = new Set(prev);
-      if (next.has(sectionId)) {
-        next.delete(sectionId);
-      } else {
-        next.add(sectionId);
-      }
-      return next;
-    });
   }, []);
 
   const handleReturnToActiveWord = useCallback(() => {
@@ -894,9 +883,9 @@ export default function App() {
         onError={handleAudioError}
       />
 
-      {/* Minimal Top App Bar */}
+      {/* Minimal Top App Bar — never crowded or truncated */}
       <header className="sticky top-0 z-30 border-b border-[var(--reader-border)] bg-[var(--reader-surface)]/88 backdrop-blur-md pt-safe">
-        <div className="mx-auto flex h-13 max-w-7xl items-center justify-between gap-3 px-3 sm:px-6">
+        <div className="mx-auto flex h-13 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -907,40 +896,32 @@ export default function App() {
               <List className="h-5 w-5" />
             </button>
 
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-sm font-bold text-[var(--reader-text)] whitespace-nowrap">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-sm font-bold text-[var(--reader-text)]">
                 {alignment?.title ?? 'قانون مدنی ایران'}
               </span>
               <span
                 aria-hidden="true"
-                className="text-[var(--reader-text-muted)] opacity-45"
+                className="shrink-0 text-[var(--reader-text-muted)] opacity-45"
               >
                 ·
               </span>
-              <span className="truncate text-xs font-medium text-[var(--reader-accent)] whitespace-nowrap">
+              <span className="shrink-0 text-xs font-medium text-[var(--reader-accent)] whitespace-nowrap">
                 {activeSectionLabel}
               </span>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="پاک کردن جست‌وجو"
-                className="flex h-11 items-center gap-1 rounded-xl bg-[var(--reader-accent-soft)] px-2.5 text-xs font-medium text-[var(--reader-accent)]"
-              >
-                <span className="max-w-[7rem] truncate">{searchQuery}</span>
-                <X className="h-3.5 w-3.5 shrink-0" />
-              </button>
-            )}
-
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
               aria-label="جست‌وجو در متن"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--reader-text-muted)] transition-colors hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)] focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
+              className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)] ${
+                searchQuery
+                  ? 'bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]'
+                  : 'text-[var(--reader-text-muted)] hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)]'
+              }`}
             >
               <Search className="h-[18px] w-[18px]" />
             </button>
@@ -957,6 +938,62 @@ export default function App() {
         </div>
       </header>
 
+      {/* Slim Find-in-Page Bar (shown cleanly below header only while search is active) */}
+      {searchQuery && (
+        <div className="sticky top-13 z-20 border-b border-[var(--reader-border)] bg-[var(--reader-surface)]/95 backdrop-blur-md">
+          <div className="mx-auto flex h-11 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(true)}
+              className="flex min-w-0 items-center gap-2 text-right text-xs text-[var(--reader-text)] hover:opacity-80"
+            >
+              <span className="truncate font-semibold text-[var(--reader-accent)]">
+                «{searchQuery}»
+              </span>
+              <span className="shrink-0 text-[11px] text-[var(--reader-text-muted)] persian-nums whitespace-nowrap">
+                {searchMatches.length > 0
+                  ? `${toPersianDigits(Math.min(activeSearchMatchIdx + 1, searchMatches.length))} از ${toPersianDigits(searchMatches.length)}`
+                  : 'بدون نتیجه'}
+              </span>
+            </button>
+
+            <div className="flex shrink-0 items-center gap-0.5">
+              {searchMatches.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStepSearchMatch(-1)}
+                    aria-label="مورد قبلی"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--reader-text-muted)] hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)]"
+                  >
+                    <ChevronUp className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStepSearchMatch(1)}
+                    aria-label="مورد بعدی"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--reader-text-muted)] hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)]"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveSearchMatchIdx(0);
+                }}
+                aria-label="بستن جست‌وجو"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--reader-text-muted)] hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Responsive Layout */}
       <div className="mx-auto flex w-full max-w-7xl items-start">
         <aside className="sticky top-13 hidden h-[calc(100vh-3.25rem)] w-72 shrink-0 border-l border-[var(--reader-border)] lg:block">
@@ -964,7 +1001,6 @@ export default function App() {
             <TableOfContents
               sections={alignment.sections}
               activeSectionId={activeSectionId}
-              bookmarks={bookmarks}
               onSelectSection={handleSelectSection}
             />
           )}
@@ -972,7 +1008,7 @@ export default function App() {
 
         <main className="min-w-0 flex-1">
           {isLoadingData || !alignment ? (
-            <div className="mx-auto max-w-[44rem] space-y-6 px-4 py-12 sm:px-8">
+            <div className="mx-auto max-w-[44rem] space-y-6 px-5 py-12 sm:px-8">
               <div className="h-8 w-52 animate-pulse rounded-lg bg-[var(--reader-surface-subtle)]" />
               <div className="space-y-3 pt-4">
                 <div className="h-4 w-full animate-pulse rounded bg-[var(--reader-surface-subtle)]" />
@@ -984,12 +1020,10 @@ export default function App() {
             <ReaderCanvas
               data={alignment}
               fontSize={prefs.fontSize}
-              bookmarks={bookmarks}
-              searchQuery={searchQuery}
+              matchedWordIds={matchedWordIds}
               wordGlossaryMap={wordGlossaryMap}
               containerRef={readerContainerRef}
               onWordTap={handleWordTap}
-              onToggleBookmark={handleToggleBookmark}
             />
           )}
         </main>
@@ -1043,7 +1077,6 @@ export default function App() {
             <TableOfContents
               sections={alignment.sections}
               activeSectionId={activeSectionId}
-              bookmarks={bookmarks}
               onSelectSection={handleSelectSection}
               onCloseMobile={() => setIsTocOpen(false)}
               isMobileDrawer
@@ -1065,7 +1098,7 @@ export default function App() {
         sections={alignment?.sections ?? []}
         initialQuery={searchQuery}
         onClose={() => setIsSearchOpen(false)}
-        onSelectResult={handleSelectSearchResult}
+        onSelectMatch={handleSelectSearchMatch}
       />
 
       {/* Minimal Display Settings Sheet */}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronUp,
   List,
@@ -165,7 +166,9 @@ export default function App() {
   );
   const [activeGlossaryPopup, setActiveGlossaryPopup] =
     useState<ActiveGlossaryState | null>(null);
-  const [showReturnToActive, setShowReturnToActive] = useState(false);
+  const [returnDirection, setReturnDirection] = useState<'up' | 'down' | null>(
+    null
+  );
 
   // DOM & 60fps Engine Refs
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -196,9 +199,17 @@ export default function App() {
 
   const autoFollowRef = useRef<boolean>(prefs.autoFollow);
   const userScrolledAwayRef = useRef<boolean>(false);
+  const returnDirectionRef = useRef<'up' | 'down' | null>(null);
   const programmaticScrollUntilRef = useRef<number>(0);
   const pendingSeekRef = useRef<number | null>(null);
   const isScrubbingRef = useRef<boolean>(false);
+
+  const updateReturnDirection = useCallback((dir: 'up' | 'down' | null) => {
+    if (returnDirectionRef.current !== dir) {
+      returnDirectionRef.current = dir;
+      setReturnDirection(dir);
+    }
+  }, []);
 
   // Sync preferences
   useEffect(() => {
@@ -209,14 +220,14 @@ export default function App() {
     autoFollowRef.current = prefs.autoFollow;
     if (prefs.autoFollow) {
       userScrolledAwayRef.current = false;
-      setShowReturnToActive(false);
+      updateReturnDirection(null);
     }
     try {
       localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefs));
     } catch {
       // ignore storage quota errors
     }
-  }, [prefs]);
+  }, [prefs, updateReturnDirection]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -368,11 +379,16 @@ export default function App() {
       }
 
       const targetTop = Math.max(0, window.scrollY + rect.top - vh * 0.34);
+      const distance = Math.abs(targetTop - window.scrollY);
       const prefersReduced = window.matchMedia(
         '(prefers-reduced-motion: reduce)'
       ).matches;
 
-      programmaticScrollUntilRef.current = performance.now() + 650;
+      const lockMs = prefersReduced
+        ? 120
+        : Math.min(1800, Math.max(750, Math.round(distance * 0.45)));
+      programmaticScrollUntilRef.current = performance.now() + lockMs;
+
       window.scrollTo({
         top: targetTop,
         behavior: prefersReduced ? 'auto' : 'smooth',
@@ -421,12 +437,23 @@ export default function App() {
           const nextEl = wordSpanMapRef.current.get(nextWordId) ?? null;
           if (nextEl) {
             nextEl.classList.add('word-active');
-            if (
-              allowAutoScroll &&
-              autoFollowRef.current &&
-              !userScrolledAwayRef.current
-            ) {
-              scrollElementIntoReadingBand(nextEl, false);
+            if (allowAutoScroll) {
+              if (autoFollowRef.current && !userScrolledAwayRef.current) {
+                if (performance.now() >= programmaticScrollUntilRef.current) {
+                  scrollElementIntoReadingBand(nextEl, false);
+                }
+              } else if (performance.now() >= programmaticScrollUntilRef.current) {
+                const r = nextEl.getBoundingClientRect();
+                const vh = window.innerHeight;
+                if (r.bottom < 72) {
+                  updateReturnDirection('up');
+                } else if (r.top > vh - 120) {
+                  updateReturnDirection('down');
+                } else {
+                  userScrolledAwayRef.current = false;
+                  updateReturnDirection(null);
+                }
+              }
             }
           }
           lastActiveElRef.current = nextEl;
@@ -447,7 +474,7 @@ export default function App() {
         }
       }
     },
-    [persistPlaybackPosition, scrollElementIntoReadingBand]
+    [persistPlaybackPosition, scrollElementIntoReadingBand, updateReturnDirection]
   );
 
   // 60fps requestAnimationFrame loop while playing
@@ -477,10 +504,14 @@ export default function App() {
     };
   }, [isPlaying, syncUiToTime]);
 
-  // Detect manual user scroll while playing
+  // Detect manual user scroll while playing (both when auto-follow is on or off)
   useEffect(() => {
+    const cancelProgrammaticLock = () => {
+      programmaticScrollUntilRef.current = 0;
+    };
+
     const onManualScrollIntent = () => {
-      if (!isPlaying || !autoFollowRef.current) return;
+      if (!isPlaying) return;
       if (performance.now() < programmaticScrollUntilRef.current) return;
 
       const activeEl = lastActiveElRef.current;
@@ -488,24 +519,30 @@ export default function App() {
 
       const rect = activeEl.getBoundingClientRect();
       const vh = window.innerHeight;
-      const isOutOfComfortBand = rect.bottom < 72 || rect.top > vh - 120;
 
-      if (isOutOfComfortBand) {
-        if (!userScrolledAwayRef.current) {
-          userScrolledAwayRef.current = true;
-          setShowReturnToActive(true);
-        }
-      } else if (userScrolledAwayRef.current) {
+      if (rect.bottom < 72) {
+        userScrolledAwayRef.current = true;
+        updateReturnDirection('up');
+      } else if (rect.top > vh - 120) {
+        userScrolledAwayRef.current = true;
+        updateReturnDirection('down');
+      } else {
         userScrolledAwayRef.current = false;
-        setShowReturnToActive(false);
+        updateReturnDirection(null);
       }
     };
 
     window.addEventListener('scroll', onManualScrollIntent, { passive: true });
+    window.addEventListener('scrollend', cancelProgrammaticLock, { passive: true });
+    window.addEventListener('wheel', cancelProgrammaticLock, { passive: true });
+    window.addEventListener('touchstart', cancelProgrammaticLock, { passive: true });
     return () => {
       window.removeEventListener('scroll', onManualScrollIntent);
+      window.removeEventListener('scrollend', cancelProgrammaticLock);
+      window.removeEventListener('wheel', cancelProgrammaticLock);
+      window.removeEventListener('touchstart', cancelProgrammaticLock);
     };
-  }, [isPlaying]);
+  }, [isPlaying, updateReturnDirection]);
 
   // Silently restore saved playback position
   const tryRestoreSavedPosition = useCallback(() => {
@@ -674,7 +711,7 @@ export default function App() {
       }
 
       userScrolledAwayRef.current = false;
-      setShowReturnToActive(false);
+      updateReturnDirection(null);
 
       syncUiToTime(targetTime, false);
       persistPlaybackPosition(targetTime);
@@ -775,7 +812,7 @@ export default function App() {
       }
 
       userScrolledAwayRef.current = false;
-      setShowReturnToActive(false);
+      updateReturnDirection(null);
 
       const sectionEl = document.getElementById(section.id);
       if (sectionEl) {
@@ -809,14 +846,14 @@ export default function App() {
 
   const handleReturnToActiveWord = useCallback(() => {
     userScrolledAwayRef.current = false;
-    setShowReturnToActive(false);
+    updateReturnDirection(null);
     const activeEl =
       lastActiveElRef.current ??
       document.getElementById(lastSectionIdRef.current);
     if (activeEl) {
       scrollElementIntoReadingBand(activeEl, true);
     }
-  }, [scrollElementIntoReadingBand]);
+  }, [scrollElementIntoReadingBand, updateReturnDirection]);
 
   const handleCloseGuide = useCallback(() => {
     setIsGuideOpen(false);
@@ -1061,14 +1098,18 @@ export default function App() {
       </div>
 
       {/* Floating Return to Active Position */}
-      {showReturnToActive && isPlaying && (
+      {returnDirection && isPlaying && (
         <div className="pointer-events-none fixed inset-x-0 bottom-26 z-30 flex justify-center px-4">
           <button
             type="button"
             onClick={handleReturnToActiveWord}
             className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full border border-[var(--reader-border)] bg-[var(--reader-surface)] px-4 text-xs font-semibold text-[var(--reader-accent)] shadow-lg shadow-black/10 backdrop-blur-md transition-transform hover:scale-[1.02] active:scale-95"
           >
-            <ArrowDown className="h-3.5 w-3.5" />
+            {returnDirection === 'up' ? (
+              <ArrowUp className="h-3.5 w-3.5" />
+            ) : (
+              <ArrowDown className="h-3.5 w-3.5" />
+            )}
             <span>بازگشت به {toPersianDigits(activeSectionLabel)}</span>
           </button>
         </div>

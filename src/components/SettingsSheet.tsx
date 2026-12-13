@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Moon, Sun, X } from 'lucide-react';
+import { BookOpen, HelpCircle, Moon, Sun, X } from 'lucide-react';
 import type { FontSizeKey, ReaderTheme } from '../types/audiobook';
 
 interface SettingsSheetProps {
@@ -9,6 +9,7 @@ interface SettingsSheetProps {
   onClose: () => void;
   onThemeChange: (theme: ReaderTheme) => void;
   onFontSizeChange: (size: FontSizeKey) => void;
+  onOpenGuide: () => void;
 }
 
 const FONT_SIZE_OPTIONS: { key: FontSizeKey; label: string; sample: string }[] = [
@@ -51,6 +52,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onClose,
   onThemeChange,
   onFontSizeChange,
+  onOpenGuide,
 }) => {
   if (!isOpen) return null;
 
@@ -147,6 +149,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               })}
             </div>
           </section>
+
+          <div className="border-t border-[var(--reader-border)] pt-3">
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-medium text-[var(--reader-text-muted)] transition-colors hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)]"
+            >
+              <HelpCircle className="h-4 w-4" />
+              <span>مشاهده راهنمای شروع</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -14,6 +14,7 @@ import { ReaderCanvas } from './components/ReaderCanvas';
 import { SearchModal } from './components/SearchModal';
 import { SettingsSheet } from './components/SettingsSheet';
 import { TableOfContents } from './components/TableOfContents';
+import { WelcomeGuide } from './components/WelcomeGuide';
 import {
   createSynthesizedFallbackWavUrl,
   FALLBACK_ALIGNMENT,
@@ -40,6 +41,7 @@ import { searchAudiobook, type SearchMatch } from './utils/search';
 
 const STORAGE_PREFS_KEY = 'persian-audiobook-prefs-v1';
 const STORAGE_POSITION_KEY = 'persian-audiobook-position-v1';
+const STORAGE_GUIDE_SEEN_KEY = 'persian-audiobook-guide-seen-v2';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
@@ -86,6 +88,14 @@ function loadPreferences(): ReaderPreferences {
     };
   } catch {
     return DEFAULT_PREFS;
+  }
+}
+
+function hasSeenWelcomeGuide(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_GUIDE_SEEN_KEY) === '1';
+  } catch {
+    return true;
   }
 }
 
@@ -150,6 +160,9 @@ export default function App() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState<boolean>(
+    () => !hasSeenWelcomeGuide()
+  );
   const [activeGlossaryPopup, setActiveGlossaryPopup] =
     useState<ActiveGlossaryState | null>(null);
   const [showReturnToActive, setShowReturnToActive] = useState(false);
@@ -179,6 +192,7 @@ export default function App() {
   const hasRestoredPositionRef = useRef<boolean>(false);
   const audioMetadataReadyRef = useRef<boolean>(false);
   const isUsingFallbackRef = useRef<boolean>(false);
+  const isGuideOpenRef = useRef<boolean>(isGuideOpen);
 
   const autoFollowRef = useRef<boolean>(prefs.autoFollow);
   const userScrolledAwayRef = useRef<boolean>(false);
@@ -187,6 +201,10 @@ export default function App() {
   const isScrubbingRef = useRef<boolean>(false);
 
   // Sync preferences
+  useEffect(() => {
+    isGuideOpenRef.current = isGuideOpen;
+  }, [isGuideOpen]);
+
   useEffect(() => {
     autoFollowRef.current = prefs.autoFollow;
     if (prefs.autoFollow) {
@@ -517,6 +535,7 @@ export default function App() {
         syncUiToTime(saved, false);
 
         requestAnimationFrame(() => {
+          if (isGuideOpenRef.current) return;
           const el = lastActiveElRef.current;
           if (el) {
             scrollElementIntoReadingBand(el, true);
@@ -799,6 +818,15 @@ export default function App() {
     }
   }, [scrollElementIntoReadingBand]);
 
+  const handleCloseGuide = useCallback(() => {
+    setIsGuideOpen(false);
+    try {
+      localStorage.setItem(STORAGE_GUIDE_SEEN_KEY, '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const activeSectionLabel = useMemo(() => {
     if (!alignment) return 'ماده ۱';
     return (
@@ -820,6 +848,7 @@ export default function App() {
         setActiveGlossaryPopup(null);
         setIsSettingsOpen(false);
         setIsTocOpen(false);
+        handleCloseGuide();
         return;
       }
 
@@ -850,7 +879,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleTogglePlay, handleSkipBy]);
+  }, [handleCloseGuide, handleTogglePlay, handleSkipBy]);
 
   return (
     <div className="min-h-screen bg-[var(--reader-bg)] text-[var(--reader-text)] transition-colors duration-200">
@@ -915,6 +944,7 @@ export default function App() {
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
+              data-tour="search-btn"
               onClick={() => setIsSearchOpen(true)}
               aria-label="جست‌وجو در متن"
               className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)] ${
@@ -928,6 +958,7 @@ export default function App() {
 
             <button
               type="button"
+              data-tour="settings-btn"
               onClick={() => setIsSettingsOpen(true)}
               aria-label="تنظیمات نمایش"
               className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--reader-text-muted)] transition-colors hover:bg-[var(--reader-surface-subtle)] hover:text-[var(--reader-text)] focus-visible:outline-2 focus-visible:outline-[var(--reader-accent)]"
@@ -1111,6 +1142,16 @@ export default function App() {
         onFontSizeChange={(fontSize: FontSizeKey) =>
           setPrefs((p) => ({ ...p, fontSize }))
         }
+        onOpenGuide={() => {
+          setIsSettingsOpen(false);
+          setIsGuideOpen(true);
+        }}
+      />
+
+      {/* First-Visit Visual Step-by-Step Spotlight Tour */}
+      <WelcomeGuide
+        isOpen={isGuideOpen && !isLoadingData && Boolean(alignment)}
+        onClose={handleCloseGuide}
       />
     </div>
   );

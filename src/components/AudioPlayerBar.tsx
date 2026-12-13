@@ -249,7 +249,11 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-5" dir="ltr">
+          <div
+            data-tour="player-transport"
+            className="flex items-center gap-3 sm:gap-5"
+            dir="ltr"
+          >
             <button
               type="button"
               onClick={() => onSkipBy(-15)}
@@ -287,6 +291,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
           <div className="flex items-center justify-end">
             <button
               type="button"
+              data-tour="autofollow-btn"
               onClick={onToggleAutoFollow}
               aria-pressed={autoFollow}
               aria-label={

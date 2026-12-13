@@ -60,7 +60,7 @@ export const ReaderCanvas = React.memo(function ReaderCanvas({
 
       {/* Sections & Articles */}
       <div>
-        {data.sections.map((section) => (
+        {data.sections.map((section, sectionIdx) => (
           <React.Fragment key={section.id}>
             {section.heading && (
               <div className="pt-8 pb-3 first:pt-0">
@@ -77,6 +77,7 @@ export const ReaderCanvas = React.memo(function ReaderCanvas({
             <article
               id={section.id}
               data-section-id={section.id}
+              data-tour={sectionIdx === 0 ? 'reader-first-article' : undefined}
               className="scroll-mt-24 border-b border-[var(--reader-border)] py-5 last:border-b-0 sm:py-6"
             >
               <p
